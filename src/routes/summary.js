@@ -7,7 +7,7 @@ const { isFixedCost } = require('../services/fixedCosts');
 
 const router = express.Router();
 
-const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+const MONTH_PATTERN = /^[1-9]\d{3}-(0[1-9]|1[0-2])$/; // 0000년 같은 값은 막아요
 
 // ---------- 계산 함수 (DB 없이 테스트할 수 있어요) ----------
 
@@ -39,6 +39,27 @@ function budgetLevel(spentToday, dailyAllowance) {
   return 'ok';
 }
 
+// 고정비는 예산에서 이미 뺐으니 쓴 돈에서는 빼요 (두 번 계산 방지)
+// 카테고리 전체를 고정비로 본 항목(예: "그 외 교통비" 5만 원)은 등록한 금액까지만 빼고,
+// 넘게 쓴 만큼은 쓴 돈에 넣어요. 그래야 넘게 쓴 돈이 사라지지 않아요.
+function countableSpending(expenses, fixedCosts) {
+  const used = new Map();
+  const result = [];
+  for (const t of [...expenses].sort((a, b) => a.date.localeCompare(b.date))) {
+    if (isFixedCost(t.merchant, fixedCosts)) continue; // 이름으로 등록한 고정비
+    const whole = fixedCosts.find((c) => c.wholeCategory && c.category === t.category);
+    if (!whole) {
+      result.push(t);
+      continue;
+    }
+    const before = used.get(whole) || 0;
+    used.set(whole, before + t.amount);
+    const over = Math.min(t.amount, Math.max(0, before + t.amount - whole.amount));
+    if (over > 0) result.push({ ...t, amount: over });
+  }
+  return result;
+}
+
 // today: "2026-11-19", setting: { monthlyBudget, fixedCosts } 또는 null,
 // transactions: 이번 달 거래 목록 (지출이 아닌 것, 다른 달 것이 섞여 있어도 걸러요)
 function calcToday({ today, setting, transactions }) {
@@ -47,9 +68,10 @@ function calcToday({ today, setting, transactions }) {
   const fixedCosts = setting?.fixedCosts || [];
   const fixedTotal = sumAmount(fixedCosts);
 
-  // 고정비는 예산에서 이미 뺐으니 쓴 돈에서는 빼요 (두 번 계산 방지)
-  const spent = transactions.filter((t) =>
-    t.isExpense && t.date.startsWith(month) && t.date <= today && !isFixedCost(t.merchant, fixedCosts, t.category));
+  const spent = countableSpending(
+    transactions.filter((t) => t.isExpense && t.date.startsWith(month) && t.date <= today),
+    fixedCosts,
+  );
   const spentBeforeToday = sumAmount(spent.filter((t) => t.date < today));
   const spentToday = sumAmount(spent.filter((t) => t.date === today));
 
@@ -78,10 +100,14 @@ function totalsByCategory(transactions) {
   return totals;
 }
 
-// current: 이번 달 거래, previous: 지난달 거래
-function calcMonthly({ month, current, previous }) {
-  const now = totalsByCategory(current);
-  const prev = totalsByCategory(previous);
+// current: 이번 달 거래, previous: 지난달 거래, today: 오늘 날짜 (없으면 달 전체끼리 비교)
+// 이번 달을 볼 때는 오늘까지만 더하고, 지난달도 같은 날짜까지만 더해서 비교해요.
+// (12월 8일이면 12월 1~8일과 11월 1~8일을 비교)
+function calcMonthly({ month, current, previous, today }) {
+  const untilDay = today && today.slice(0, 7) === month ? Number(today.slice(8, 10)) : null;
+  const inRange = (t) => untilDay === null || Number(t.date.slice(8, 10)) <= untilDay;
+  const now = totalsByCategory(current.filter(inRange));
+  const prev = totalsByCategory(previous.filter(inRange));
   const byCategory = Object.entries(now)
     .filter(([, amount]) => amount > 0)
     .map(([category, amount]) => {
@@ -95,6 +121,7 @@ function calcMonthly({ month, current, previous }) {
     total: Object.values(now).reduce((s, v) => s + v, 0),
     prevMonth: previousMonth(month),
     prevTotal: Object.values(prev).reduce((s, v) => s + v, 0),
+    untilDay, // 이번 달이면 오늘 날짜(일), 아니면 null
     byCategory,
   };
 }
@@ -130,8 +157,8 @@ router.get('/monthly', async (req, res) => {
     findMonthExpenses(req.userId, month),
     findMonthExpenses(req.userId, previousMonth(month)),
   ]);
-  res.json(calcMonthly({ month, current, previous }));
+  res.json(calcMonthly({ month, current, previous, today: kstToday() }));
 });
 
 module.exports = router;
-module.exports.calc = { kstToday, daysInMonth, previousMonth, budgetLevel, calcToday, calcMonthly };
+module.exports.calc = { kstToday, daysInMonth, previousMonth, budgetLevel, countableSpending, calcToday, calcMonthly };

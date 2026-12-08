@@ -23,13 +23,16 @@ function barChart(byCategory) {
   const bars = byCategory.map((c) => {
     const fill = el('div', { class: 'bar-fill' });
     fill.style.width = `${(c.amount / max) * 100}%`;
-    return el('div', { class: 'bar-row', role: 'listitem', title: `${c.category} ${won(c.amount)} (지난달 ${won(c.prevAmount)})` },
+    return el('div', { class: 'bar-row', role: 'listitem', title: `${c.category} ${won(c.amount)} (비교 ${won(c.prevAmount)})` },
       el('div', { class: 'bar-label' }, c.category),
       el('div', { class: 'bar-track' }, fill),
       el('div', { class: 'bar-value' }, won(c.amount), el('div', { class: 'small' }, diffText(c.diff))));
   });
   return el('div', { class: 'bar-chart', role: 'list', 'aria-label': '카테고리별 지출' }, bars);
 }
+
+// 이번 달이면 지난달도 같은 날짜까지만 더해서 비교해요 (서버가 untilDay를 알려 줘요)
+const prevLabel = (s) => (s.untilDay ? `지난달 1~${s.untilDay}일` : '지난달');
 
 function totalHeader(s, today) {
   const [, mon, day] = today.split('-').map(Number);
@@ -38,7 +41,7 @@ function totalHeader(s, today) {
       el('div', { class: 'small text-muted' }, `이번 달 지출 (${mon}월 ${day}일까지)`),
       el('div', { class: 'fs-3 fw-bold' }, won(s.total))),
     el('div', { class: 'text-end small' },
-      el('div', { class: 'text-muted' }, `지난달 ${won(s.prevTotal)}`),
+      el('div', { class: 'text-muted' }, `${prevLabel(s)} ${won(s.prevTotal)}`),
       diffText(s.total - s.prevTotal)));
 }
 
@@ -54,7 +57,7 @@ function monthlyCard(s, today) {
     title,
     totalHeader(s, today),
     barChart(s.byCategory),
-    el('p', { class: 'small text-muted mt-3 mb-0' }, '▲ 지난달보다 늘어남 · ▼ 지난달보다 줄어듦'));
+    el('p', { class: 'small text-muted mt-3 mb-0' }, `▲ 늘어남 · ▼ 줄어듦 (${prevLabel(s)} 대비)`));
 }
 
 async function render() {
