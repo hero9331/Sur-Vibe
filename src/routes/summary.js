@@ -161,4 +161,4 @@ router.get('/monthly', async (req, res) => {
 });
 
 module.exports = router;
-module.exports.calc = { kstToday, daysInMonth, previousMonth, budgetLevel, countableSpending, calcToday, calcMonthly };
+module.exports.calc = { MONTH_PATTERN, kstToday, daysInMonth, previousMonth, budgetLevel, countableSpending, calcToday, calcMonthly };

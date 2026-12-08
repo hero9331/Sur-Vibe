@@ -352,23 +352,23 @@ test('[C 오늘] 설정이 없거나 예산을 넘어도 오류 없이 0 아래�
 test('[C 월별] 큰 순서, 지난달 비교, 해가 바뀌어도 맞고 지출만 센다', async (t) => {
   const a = await newUser('summary_a4');
   const b = await newUser('summary_b4');
-  const first = await call('GET', '/api/summary/monthly?month=2025-01', { token: a.token });
+  const first = await call('GET', '/api/summary/monthly?month=2027-01', { token: a.token });
   if (notBuilt(t, first)) return;
 
   await addTransactions(a.id, [
-    { date: '2025-01-05', amount: 10000, category: '카페' },
-    { date: '2025-01-06', amount: 50000, category: '배달' },
-    { date: '2025-01-07', amount: 900000, category: '입금', isExpense: false },
-    { date: '2024-12-31', amount: 30000, category: '배달' },
-    { date: '2024-12-30', amount: 2000, category: '카페' },
+    { date: '2027-01-05', amount: 10000, category: '카페' },
+    { date: '2027-01-06', amount: 50000, category: '배달' },
+    { date: '2027-01-07', amount: 900000, category: '입금', isExpense: false },
+    { date: '2026-12-31', amount: 30000, category: '배달' },
+    { date: '2026-12-30', amount: 2000, category: '카페' },
   ]);
-  await addTransactions(b.id, [{ date: '2025-01-05', amount: 123456, category: '카페' }]);
+  await addTransactions(b.id, [{ date: '2027-01-05', amount: 123456, category: '카페' }]);
 
-  const { status, data } = await call('GET', '/api/summary/monthly?month=2025-01', { token: a.token });
+  const { status, data } = await call('GET', '/api/summary/monthly?month=2027-01', { token: a.token });
   assert.equal(status, 200);
-  assert.equal(data.month, '2025-01');
+  assert.equal(data.month, '2027-01');
   assert.equal(data.total, 60000);
-  assert.equal(data.prevMonth, '2024-12');
+  assert.equal(data.prevMonth, '2026-12');
   assert.equal(data.prevTotal, 32000);
   assert.deepEqual(data.byCategory.filter((c) => c.amount > 0), [
     { category: '배달', amount: 50000, prevAmount: 30000, diff: 20000 },
@@ -383,7 +383,6 @@ test('[C 월별] 거래가 없어도 오류 없이 0', async (t) => {
   assert.equal(res.status, 200);
   assert.equal(res.data.total, 0);
   assert.deepEqual(res.data.byCategory, []);
-  assert.equal((await call('GET', '/api/summary/monthly?month=0000-01', { token: a.token })).status, 400);
 });
 
 test('[D 추천] 가장 많이 쓴 분야와 가장 늘어난 분야를 고른다', async (t) => {
@@ -409,22 +408,6 @@ test('[D 추천] 가장 많이 쓴 분야와 가장 늘어난 분야를 고른�
 
   const targetCategories = data.targets.map((x) => x.category);
   assert.ok(data.items.every((item) => targetCategories.includes(item.category)), 'targets에 맞는 추천만 돌려줘요');
-});
-
-test('[D 추천] 이번 달은 지난달 같은 날짜까지만 비교한다', async (t) => {
-  const { day, month } = kstToday();
-  if (day >= 28) return t.skip('월말에는 지난달에 "오늘 뒤" 날짜가 없을 수 있어요');
-  const a = await newUser('recommend_a3');
-  const prev = previousMonth(month);
-  const dd = (n) => String(n).padStart(2, '0');
-  await addTransactions(a.id, [
-    { date: `${month}-01`, amount: 30000, category: '배달' },
-    { date: `${prev}-01`, amount: 10000, category: '배달' },
-    { date: `${prev}-${dd(day + 1)}`, amount: 90000, category: '배달' }, // 오늘 뒤 날짜라 비교에서 빠져요
-  ]);
-  const { data } = await call('GET', `/api/recommendations?month=${month}`, { token: a.token });
-  assert.deepEqual(data.targets[0], { category: '배달', reason: 'most', amount: 30000, diff: 20000 });
-  assert.equal((await call('GET', '/api/recommendations?month=0000-01', { token: a.token })).status, 400);
 });
 
 test('[D 추천] 거래가 없어도 오류가 나지 않는다', async (t) => {

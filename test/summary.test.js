@@ -47,3 +47,8 @@ test('[C 월별] 지나간 달은 달 전체끼리 비교한다', () => {
   assert.equal(r.total, 10000);
   assert.equal(r.prevTotal, 3000);
 });
+
+test('[C 월별] 0000년 같은 달 값은 받지 않는다', () => {
+  assert.equal(calc.MONTH_PATTERN.test('0000-01'), false);
+  assert.equal(calc.MONTH_PATTERN.test('2026-12'), true);
+});
