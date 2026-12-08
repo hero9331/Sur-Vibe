@@ -73,6 +73,20 @@ test('비밀번호가 틀리면 401, 맞으면 토큰으로 /me를 볼 수 있�
   assert.deepEqual(await me.json(), { username: 'tester1' });
 });
 
+test('탈퇴한 계정의 옛 로그인으로는 아무것도 저장할 수 없다 (신채윤 점검 17~19번)', async () => {
+  const res = await call('POST', '/api/auth/signup', { body: { username: 'leaver1', password: 'password123' } });
+  const { token } = await res.json();
+  const left = await call('DELETE', '/api/settings/membership', { token, body: { password: 'password123' } });
+  assert.equal(left.status, 200);
+
+  const account = await call('POST', '/api/accounts', { token, body: { name: '남은 통장', type: 'bank', institution: '토스뱅크' } });
+  assert.equal(account.status, 401);
+  const settings = await call('PUT', '/api/settings', { token, body: { monthlyBudget: 300000, fixedCosts: [] } });
+  assert.equal(settings.status, 401);
+  assert.equal((await call('GET', '/api/accounts', { token })).status, 401);
+  assert.equal((await call('GET', '/api/auth/me', { token })).status, 401);
+});
+
 test('로그인 없이 보호된 API를 부르면 401', async () => {
   assert.equal((await call('GET', '/api/accounts')).status, 401);
   assert.equal((await call('GET', '/api/transactions', { token: 'fake.token.value' })).status, 401);
