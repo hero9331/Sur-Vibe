@@ -22,6 +22,8 @@ function limiter(options) {
 const loginAttemptLimiter = limiter({ limit: 10, keyGenerator: (req) => readCredentials(req.body).username });
 const loginIpLimiter = limiter({ limit: 200 });
 const signupLimiter = limiter({ limit: 60 });
+// /me는 화면마다 불러서 넉넉하게 두고, 로그인 확인(DB 조회) 전에 먼저 걸어요. (CodeQL 경고)
+const meLimiter = limiter({ limit: 3000 });
 
 const USERNAME_RULE = /^[a-z0-9_]{4,20}$/;
 
@@ -62,7 +64,7 @@ router.post('/demo', loginIpLimiter, async (req, res) => {
   res.json({ token: signToken(user), username: user.username });
 });
 
-router.get('/me', requireAuth, async (req, res) => {
+router.get('/me', meLimiter, requireAuth, async (req, res) => {
   const user = await User.findById(req.userId);
   if (!user) throw new HttpError(401, '로그인이 필요해요');
   res.json({ username: user.username });
