@@ -60,6 +60,17 @@ function createApp() {
     message: { error: '요청이 너무 많아요. 잠시 후 다시 해 주세요' },
   });
 
+  // 로그인 확인은 DB에서 계정을 찾기 때문에, 그 전에 IP마다 넉넉한 횟수 제한을 먼저 둬요. (CodeQL 경고)
+  // 강의실처럼 와이파이 하나를 같이 쓰면 IP가 같아서 15분에 3000번으로 넉넉하게 둬요.
+  const apiIpLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 3000,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: '요청이 너무 많아요. 잠시 후 다시 해 주세요' },
+  });
+  const signedIn = [apiIpLimiter, requireAuth, apiUserLimiter];
+
   // demo: 임시 DB로 돌아가는 시연용 서버인지. 로그인 화면이 '데모로 둘러보기' 버튼을 보여 줄지 정해요.
   // 서버와 DB가 살아 있는지 확인해요. DB가 끊기면 503이라 배포 플랫폼이 이상을 알아채요. (12강 헬스체크)
   app.get('/api/health', (req, res) => {
@@ -68,12 +79,12 @@ function createApp() {
   });
   app.use('/api/auth', require('./routes/auth'));
   app.use('/api/categories', require('./routes/categories'));
-  app.use('/api/accounts', requireAuth, apiUserLimiter, require('./routes/accounts'));
-  app.use('/api/settings', requireAuth, apiUserLimiter, require('./routes/settings'));
-  app.use('/api/scans', requireAuth, apiUserLimiter, scanUserLimiter, scanTotalLimiter, require('./routes/scans'));
-  app.use('/api/transactions', requireAuth, apiUserLimiter, require('./routes/transactions'));
-  app.use('/api/summary', requireAuth, apiUserLimiter, require('./routes/summary'));
-  app.use('/api/recommendations', requireAuth, apiUserLimiter, require('./routes/recommendations'));
+  app.use('/api/accounts', signedIn, require('./routes/accounts'));
+  app.use('/api/settings', signedIn, require('./routes/settings'));
+  app.use('/api/scans', signedIn, scanUserLimiter, scanTotalLimiter, require('./routes/scans'));
+  app.use('/api/transactions', signedIn, require('./routes/transactions'));
+  app.use('/api/summary', signedIn, require('./routes/summary'));
+  app.use('/api/recommendations', signedIn, require('./routes/recommendations'));
   app.use('/api', notFound);
 
   // 화면 파일(public 폴더)도 같은 서버에서 보내요. 주소가 같아서 CORS 문제가 없어요.
