@@ -8,11 +8,16 @@ const policies = require('../../data/policies.json');
 
 const router = express.Router();
 
-const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+const MONTH_PATTERN = /^[1-9]\d{3}-(0[1-9]|1[0-2])$/; // 0000년 같은 값은 막아요
+
+// 한국 시간 기준 오늘 ("2026-11-19")
+function kstToday() {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date());
+}
 
 // 한국 시간 기준 이번 달 ("2026-11")
 function currentMonth() {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date()).slice(0, 7);
+  return kstToday().slice(0, 7);
 }
 
 // "2026-01" → "2025-12"
@@ -32,11 +37,12 @@ function readMonth(query) {
 
 // 내 거래 중 그 달의 지출만 카테고리별로 더해요. ({ 교통: 80000, 배달: 50000 })
 // 이체·입금처럼 지출이 아닌 거래(isExpense: false)는 빼요.
-async function spendingByCategory(userId, month) {
+// lastDay("08")를 주면 그 날짜까지만 더해요. (월별 보기와 같은 기준)
+async function spendingByCategory(userId, month, lastDay = '31') {
   const list = await Transaction.find({
     user: userId,
     isExpense: true,
-    date: { $gte: `${month}-01`, $lte: `${month}-31` },
+    date: { $gte: `${month}-01`, $lte: `${month}-${lastDay}` },
   }).select('category amount').lean();
 
   const totals = {};
@@ -79,9 +85,12 @@ function pickItems(targets) {
 
 router.get('/', async (req, res) => {
   const month = readMonth(req.query);
+  // 이번 달이면 오늘까지만, 지난달도 같은 날짜까지만 비교해요 (12월 8일 → 12월 1~8일 ↔ 11월 1~8일)
+  const today = kstToday();
+  const lastDay = month === today.slice(0, 7) ? today.slice(8, 10) : '31';
   const [current, previous] = await Promise.all([
-    spendingByCategory(req.userId, month),
-    spendingByCategory(req.userId, previousMonth(month)),
+    spendingByCategory(req.userId, month, lastDay),
+    spendingByCategory(req.userId, previousMonth(month), lastDay),
   ]);
 
   const targets = pickTargets(compareMonths(current, previous));

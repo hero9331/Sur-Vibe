@@ -264,6 +264,7 @@
 - 고정비로 등록한 결제는 `spentBeforeToday`, `spentToday`에서 빼요. 예산에서 이미 뺐으니 두 번 계산하지 않아요. `src/services/fixedCosts.js`의 `isFixedCost(merchant, fixedCosts, category)`를 쓰면 돼요. 월별 합계에는 그대로 넣어요
 - `wholeCategory: true`로 등록한 고정비는 결제처 이름이 달라도 같은 카테고리의 지출을 오늘 예산의 사용액에서 빼요.
   - 거래의 `category`도 같이 넘겨 주세요. "그 외 교통비"처럼 `wholeCategory`인 고정비는 카테고리로 비교해요
+  - 단, 등록한 금액까지만 빼요. 넘게 쓴 만큼은 쓴 돈에 들어가요 (예: 5만 원 등록, 20만 원 사용 → 15만 원은 쓴 돈)
 
 ### GET /api/summary/monthly?month=2026-11
 ```json
@@ -272,13 +273,15 @@
   "total": 320000,
   "prevMonth": "2026-10",
   "prevTotal": 290000,
+  "untilDay": null,
   "byCategory": [
     { "category": "배달", "amount": 90000, "prevAmount": 60000, "diff": 30000 }
   ]
 }
 ```
 - `byCategory`는 이번 달 지출이 있는 카테고리만, 금액이 큰 순서. 지출만 더해요
-- `month`가 없거나 형식이 틀리면 400. 1월이면 `prevMonth`는 전년 12월이에요
+- `month`가 없거나 형식이 틀리면 400 (`0000-01`도 400). 1월이면 `prevMonth`는 전년 12월이에요
+- 이번 달을 보면 `untilDay`가 오늘 날짜(일)예요. 이번 달은 오늘까지만, 지난달도 같은 날짜까지만 더해서 비교해요 (12월 8일이면 12월 1~8일 ↔ 11월 1~8일). 지나간 달은 `untilDay: null`이고 달 전체끼리 비교해요
 
 ---
 
@@ -298,6 +301,7 @@
 }
 ```
 - `targets`: 이번 달 가장 많이 쓴 카테고리(`most`) + 지난달보다 가장 많이 늘어난 카테고리(`increased`)
+- 이번 달이면 월별 보기와 같이 오늘까지만, 지난달도 같은 날짜까지만 더해서 비교해요
 - `items`: `data/policies.json`에서 target 카테고리에 맞는 것
 
 ### data/policies.json 형식

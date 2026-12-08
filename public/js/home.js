@@ -65,7 +65,8 @@ function recentCard(transactions) {
       el('div', {},
         el('div', { class: 'fw-semibold' }, t.merchant),
         el('div', { class: 'small text-muted' }, `${prettyDate(t.date)} · ${t.category}`)),
-      el('div', { class: 'fw-semibold' }, won(t.amount))));
+      // 거래 내역 화면처럼 지출은 -를 붙이고, 입금·이체는 흐리게 보여 줘요
+      el('div', { class: `fw-semibold ${t.isExpense ? '' : 'text-muted'}` }, t.isExpense ? `-${won(t.amount)}` : won(t.amount))));
 
   const body = items.length
     ? el('ul', { class: 'list-group list-group-flush' }, items)
@@ -76,10 +77,19 @@ function recentCard(transactions) {
     body);
 }
 
+// "2026-12" → "2026-11"
+function previousMonth(month) {
+  const [year, mon] = month.split('-').map(Number);
+  return mon === 1 ? `${year - 1}-12` : `${year}-${String(mon - 1).padStart(2, '0')}`;
+}
+
 // 최근 내역은 거래 API(1학년 B)를 써요. 아직 안 됐거나 실패하면 빈 목록으로 보여 줘요.
+// 월초라 이번 달 내역이 5건보다 적으면 지난달 내역도 이어서 보여 줘요.
 async function loadRecent(month) {
   try {
-    return await api('GET', `/api/transactions?month=${month}`);
+    const list = await api('GET', `/api/transactions?month=${month}`);
+    if (list.length >= 5) return list;
+    return list.concat(await api('GET', `/api/transactions?month=${previousMonth(month)}`));
   } catch {
     return [];
   }
